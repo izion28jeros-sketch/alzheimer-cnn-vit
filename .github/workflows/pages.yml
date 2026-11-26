@@ -1,0 +1,68 @@
+name: Deploy prototype website
+
+# Builds the GitHub Pages site in docs/ and adds a browser version (ONNX) of the
+# trained model, converted from the release asset cnn_vit_alzheimer.keras.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Download the trained model from the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p models
+          gh release download model-v1 --repo "${{ github.repository }}" --pattern "cnn_vit_alzheimer.keras" --dir models
+
+      - name: Convert the model to ONNX (PyTorch backend)
+        id: torch
+        continue-on-error: true
+        run: |
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+          pip install "keras>=3.10" onnx onnxscript onnxruntime pillow scikit-learn numpy
+          python scripts/export_onnx.py --keras models/cnn_vit_alzheimer.keras --out docs/model --backend torch
+
+      - name: Convert the model to ONNX (TensorFlow backend, fallback)
+        if: steps.torch.outcome != 'success'
+        run: |
+          pip install "tensorflow-cpu>=2.17" tf2onnx onnx onnxruntime pillow scikit-learn numpy
+          python scripts/export_onnx.py --keras models/cnn_vit_alzheimer.keras --out docs/model --backend tensorflow
+
+      - name: Copy results into the site
+        run: |
+          mkdir -p docs/results
+          cp results/*.json docs/results/
+          cp results/figures/*.png docs/results/
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

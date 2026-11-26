@@ -1,0 +1,22 @@
+{
+  "model_name": "Existing system: Enhanced Inception V3 (Cui et al., 2019)",
+  "source": "Cui et al. (2019), IEEE BIBM, Tables IV-VI",
+  "dataset": "ADNI, 3 classes (AD, MCI, NL), 9,952 2-D slices from 662 MRI volumes, 8:1:1 split; evaluated on 896 images",
+  "overall_accuracy": 0.857,
+  "per_class_accuracy": {
+    "AD": 1.0,
+    "MCI": 0.895,
+    "NL": 0.77
+  },
+  "specificity_sensitivity": {
+    "AD vs NL": {
+      "specificity": 0.9375,
+      "sensitivity": 1.0
+    },
+    "MCI vs NL": {
+      "specificity": 0.8182,
+      "sensitivity": 0.8947
+    }
+  },
+  "note": "Reported by the original authors on a different dataset and task (3 classes); not directly comparable with the 4-class Kaggle results."
+}

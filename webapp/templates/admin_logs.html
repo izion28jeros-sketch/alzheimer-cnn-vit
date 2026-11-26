@@ -1,0 +1,25 @@
+{% extends "admin_base.html" %}
+{% block admin %}
+<div class="eyebrow">System administrator</div>
+<h1>Scan log</h1>
+<p class="subtitle">Every scan analysed through the system (most recent 500).</p>
+<h2>Activity</h2>
+<div class="table-wrap">
+{% if rows %}
+<table>
+  <thead><tr><th>#</th><th>Date</th><th>User</th><th>Patient ID</th><th>File</th><th>Prediction</th><th class="num">Confidence</th><th></th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr>
+    <td class="mono">{{ r.id }}</td><td class="mono">{{ r.created_at }}</td><td>{{ r.clinician }}</td>
+    <td>{{ r.patient_id or '—' }}</td><td class="mono" style="font-size:12px">{{ r.original_filename }}</td>
+    <td><span class="pill cls">{{ class_labels[r.predicted_class] }}</span></td>
+    <td class="num">{{ r.confidence|pct }}</td>
+    <td><a href="{{ url_for('report', scan_id=r.id) }}" target="_blank">Report</a></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<div class="empty">No scans have been analysed yet.</div>{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,50 @@
+{% extends "admin_base.html" %}
+{% block admin %}
+<div class="eyebrow">System administrator</div>
+<h1>User accounts</h1>
+<p class="subtitle">Add clinicians and researchers, reset passwords and deactivate accounts.</p>
+
+<h2>Registered accounts</h2>
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Last sign-in</th><th class="num">Scans</th><th>Actions</th></tr></thead>
+    <tbody>
+    {% for u in users %}
+    <tr>
+      <td>{{ u.name }}</td>
+      <td class="mono">{{ u.email }}</td>
+      <td style="text-transform:capitalize">{{ u.role }}</td>
+      <td>{% if u.active %}<span class="pill on">Active</span>{% else %}<span class="pill off">Deactivated</span>{% endif %}</td>
+      <td class="mono">{{ u.last_login or 'Never' }}</td>
+      <td class="num">{{ u.scan_count }}</td>
+      <td>
+        {% if u.id != user.id %}
+        <form method="post" style="display:inline">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="user_id" value="{{ u.id }}">
+          <button class="small {{ 'danger' if u.active }}" name="action" value="{{ 'deactivate' if u.active else 'activate' }}">{{ 'Deactivate' if u.active else 'Activate' }}</button>
+        </form>
+        {% endif %}
+        <form method="post" class="inline-form">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="user_id" value="{{ u.id }}">
+          <input type="password" name="password" placeholder="New password" minlength="8" required aria-label="New password for {{ u.name }}">
+          <button class="small" name="action" value="reset">Reset</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<h2>Add an account</h2>
+<form method="post" class="table-wrap" style="padding:20px">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="create">
+  <div class="fields">
+    <div><label for="name">Full name</label><input id="name" name="name" type="text" required></div>
+    <div><label for="email">Email</label><input id="email" name="email" type="email" required></div>
+    <div><label for="role">Role</label><select id="role" name="role">{% for r in roles %}<option value="{{ r }}">{{ r|capitalize }}</option>{% endfor %}</select></div>
+    <div><label for="password">Temporary password (min. 8)</label><input id="password" name="password" type="password" minlength="8" required autocomplete="new-password"></div>
+  </div>
+  <button class="primary" type="submit">Create account</button>
+</form>
+{% endblock %}

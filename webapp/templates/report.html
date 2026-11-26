@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Report #{{ scan.id }} - CNN-ViT Alzheimer's MRI Classifier{% endblock %}
+{% block body %}
+<div class="report-tools">
+  <a class="btn" href="{{ url_for('history') }}">Back to history</a>
+  <button class="primary" onclick="window.print()">Print / Save as PDF</button>
+</div>
+<article class="report-page">
+  <div class="eyebrow">Diagnostic support report</div>
+  <h1>Alzheimer's MRI Classification</h1>
+  <p class="muted">Report #{{ scan.id }} &middot; generated {{ scan.created_at }} &middot; analysed by {{ clinician }}</p>
+
+  <table class="kv" style="margin-top:18px">
+    <tr><td>Patient ID</td><td>{{ scan.patient_id or 'Not recorded' }}</td></tr>
+    <tr><td>Patient name</td><td>{{ scan.patient_name or 'Not recorded' }}</td></tr>
+    <tr><td>Model</td><td>{{ model_name }}</td></tr>
+  </table>
+
+  <div class="report-grid">
+    <div><img src="{{ scan.image_url }}" alt="Analysed MRI scan"><p class="muted" style="margin-top:6px">Analysed scan (resized to 224&times;224 for the model)</p></div>
+    <div>
+      <div class="muted">Predicted class</div>
+      <div class="report-result">{{ scan.predicted_label }} &mdash; {{ scan.confidence|pct }}</div>
+      <p style="margin:0 0 18px;font-size:14px">{{ scan.description }}</p>
+      {% for c in scan.ranked %}
+      <div style="margin-bottom:10px;font-size:14px">
+        <div style="display:flex;justify-content:space-between"><span>{{ c.label }}</span><span>{{ c.probability|pct }}</span></div>
+        <div class="report-bar"><span style="width:{{ (c.probability * 100)|round(1) }}%"></span></div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% if metrics %}
+  <h2 style="color:#111;font-size:16px">Model performance on the held-out test set ({{ metrics.num_test_samples }} images)</h2>
+  <table>
+    <tr><th>Accuracy</th><th>Precision (macro)</th><th>Recall (macro)</th><th>F1-score (macro)</th><th>Specificity (macro)</th><th>AUC</th></tr>
+    <tr><td>{{ metrics.accuracy|pct }}</td><td>{{ metrics.precision_macro|pct }}</td><td>{{ metrics.recall_macro|pct }}</td><td>{{ metrics.f1_macro|pct }}</td><td>{{ metrics.specificity_macro|pct }}</td><td>{{ '%.3f'|format(metrics.auc_macro) }}</td></tr>
+  </table>
+  {% endif %}
+
+  <div class="report-disclaimer">This report was produced by a research prototype (CNN-ViT hybrid deep learning model) and is intended to support, not replace, clinical judgement. It is not a medical diagnosis. All findings must be interpreted by a qualified clinician together with the patient's history, cognitive assessments and other investigations.</div>
+  <p class="muted" style="margin-top:28px">Reviewed by: ______________________________ &nbsp;&nbsp; Date: ______________</p>
+</article>
+{% endblock %}

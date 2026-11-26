@@ -1,0 +1,64 @@
+{% extends "admin_base.html" %}
+{% block admin %}
+<div class="eyebrow">System administrator</div>
+<h1>Model &amp; System Dashboard</h1>
+<p class="subtitle">Monitor the deployed model's evaluation results, system usage and user accounts.</p>
+
+<div class="cards">
+  <div class="card"><div class="value">{{ metrics.accuracy|pct if metrics else '--' }}</div><div class="label">Test accuracy</div></div>
+  <div class="card"><div class="value">{{ metrics.num_test_samples if metrics else '--' }}</div><div class="label">Test images evaluated</div></div>
+  <div class="card"><div class="value">{{ stats.scans }}</div><div class="label">Scans analysed</div></div>
+  <div class="card">
+    {% if model_ready %}<div class="value ok">&#9679; Live</div>{% else %}<div class="value warn">Offline</div>{% endif %}
+    <div class="label">Deployed model</div>
+  </div>
+</div>
+
+<div class="head-row">
+  <h2>Model status</h2>
+  {% if model_ready and metrics %}<span class="badge ok">Trained &amp; evaluated on MRI dataset</span>
+  {% elif model_exists %}<span class="badge warn">Model file present &middot; not loaded</span>
+  {% else %}<span class="badge warn">No model deployed</span>{% endif %}
+</div>
+{% if not model_ready %}<div class="notice warn">{{ model_error }}</div>{% endif %}
+<div class="table-wrap">
+  <table class="kv">
+    <tr><td>Architecture</td><td>{{ model_name }}{% if meta %} &middot; {{ '{:,}'.format(meta.trainable_parameters) }} trainable parameters{% endif %}</td></tr>
+    <tr><td>Training data</td><td class="mono">{% if meta %}{{ meta.split_summary.train.total }} train / {{ meta.split_summary.val.total }} validation / {{ meta.split_summary.test.total }} test images{% else %}--{% endif %}</td></tr>
+    <tr><td>Epochs (last run)</td><td class="mono">{% if meta %}{{ meta.epochs_run }} of {{ meta.epochs_max }} (early stopping){% else %}--{% endif %}</td></tr>
+    <tr><td>Trained / evaluated</td><td class="mono">{{ meta.trained_at if meta else '--' }} / {{ metrics.evaluated_at if metrics else '--' }}</td></tr>
+    <tr><td>Model file</td><td class="mono">{{ model_file }}</td></tr>
+  </table>
+</div>
+<div class="btn-row">
+  {% if metrics %}<a class="btn primary" href="{{ url_for('export_metrics') }}">Export evaluation report (CSV)</a>{% endif %}
+  <a class="btn" href="{{ url_for('admin_users') }}">Manage user accounts</a>
+</div>
+
+{% if metrics %}
+<div class="head-row"><h2>Per-class evaluation metrics</h2>
+  <span class="mono" style="font-size:12px;color:var(--muted)">AUC {{ '%.3f'|format(metrics.auc_macro) }} &middot; specificity {{ metrics.specificity_macro|pct }} (macro)</span></div>
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>Class</th><th class="num">Precision</th><th class="num">Recall</th><th class="num">F1-score</th><th class="num">Specificity</th><th class="num">Support</th></tr></thead>
+    <tbody>
+    {% for name in class_names %}{% set c = metrics.per_class[name] %}
+    <tr><td>{{ class_labels[name] }}</td><td class="num">{{ '%.3f'|format(c.precision) }}</td><td class="num">{{ '%.3f'|format(c.recall) }}</td><td class="num">{{ '%.3f'|format(c.f1) }}</td><td class="num">{{ '%.3f'|format(c.specificity) }}</td><td class="num">{{ c.support }}</td></tr>
+    {% endfor %}
+    <tr><td><strong>Macro average</strong></td><td class="num">{{ '%.3f'|format(metrics.precision_macro) }}</td><td class="num">{{ '%.3f'|format(metrics.recall_macro) }}</td><td class="num">{{ '%.3f'|format(metrics.f1_macro) }}</td><td class="num">{{ '%.3f'|format(metrics.specificity_macro) }}</td><td class="num">{{ metrics.num_test_samples }}</td></tr>
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="notice" style="margin-top:30px">No evaluation results yet. After training, run <span class="mono">python evaluate.py --model cnn_vit</span> to populate this dashboard.</div>
+{% endif %}
+
+{% if figures %}
+<h2>Evaluation figures</h2>
+<div class="figures">
+  {% for f, title in figures %}
+  <div><a class="figure" href="{{ url_for('result_file', filename=f) }}" target="_blank"><img src="{{ url_for('result_file', filename=f) }}" alt="{{ title }}"></a><p class="figure-cap">{{ title }}</p></div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

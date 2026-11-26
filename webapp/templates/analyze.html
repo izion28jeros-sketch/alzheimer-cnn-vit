@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% block wrapclass %}narrow{% endblock %}
+{% block content %}
+<header>
+  <div class="eyebrow">Alzheimer's Disease Detection</div>
+  <h1>CNN-ViT Alzheimer's MRI Classifier</h1>
+  <p class="subtitle">Upload a brain MRI scan. A CNN backbone extracts local features, a Vision Transformer models global attention across image patches, and the fused representation is classified into one of four stages.</p>
+  {% if model_ready %}
+  <div class="model-status ready"><span class="dot"></span>Model loaded and ready</div>
+  {% else %}
+  <div class="model-status"><span class="dot"></span>No trained model deployed</div>
+  {% endif %}
+</header>
+
+{% if not model_ready %}
+<div class="notice err" style="margin-top:24px">{{ model_error or "No trained model is available." }} Scans cannot be analysed until an administrator deploys a model trained on the MRI dataset.</div>
+{% endif %}
+
+<form id="scan-form" style="margin-top:32px" autocomplete="off">
+  <div class="fields">
+    <div><label for="patient_id">Patient ID</label><input id="patient_id" name="patient_id" type="text" placeholder="e.g. UPTH-000123"></div>
+    <div><label for="patient_name">Patient name (optional)</label><input id="patient_name" name="patient_name" type="text"></div>
+  </div>
+
+  <div class="scan-frame" id="scan-frame" tabindex="0" role="button" aria-label="Upload a brain MRI scan">
+    <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
+    <div class="dropzone-empty" id="dropzone-empty">
+      <div class="icon">[ MRI INPUT ]</div>
+      <p>Drop a brain MRI scan here, or click to browse</p>
+      <p class="hint">JPG or PNG &middot; resized to 224&times;224 automatically</p>
+    </div>
+    <div class="scan-image-holder" id="image-holder">
+      <img id="preview" alt="Uploaded MRI scan preview">
+      <div class="sweep-line" id="sweep"></div>
+    </div>
+    <input type="file" id="file-input" accept=".jpg,.jpeg,.png,image/jpeg,image/png" hidden>
+  </div>
+  <div class="stage-readout" id="stage"></div>
+  <div class="actions">
+    <button class="primary" type="submit" id="analyze-btn" disabled>Analyze scan</button>
+    <button type="button" id="reset-btn" style="display:none">Choose another</button>
+  </div>
+  <div class="error-msg" id="error"></div>
+</form>
+
+<section class="result" id="result" aria-live="polite">
+  <div class="section-head"><span>Classification result</span><span class="top" id="top-label"></span></div>
+  <div id="prob-list"></div>
+  <div class="result-meta">
+    <a class="btn primary" id="report-link" href="#" target="_blank">Open / download report</a>
+    <a class="btn" href="{{ url_for('history') }}">Patient history</a>
+    <span class="muted" id="saved-note"></span>
+  </div>
+</section>
+
+<section class="snapshot" id="snapshot" {% if not snapshot %}style="display:none"{% endif %}>
+  <div class="section-head"><span>Model performance snapshot <span style="text-transform:none;letter-spacing:0">(held-out test set, <span id="snap-n">{{ snapshot.num_test_samples if snapshot }}</span> images)</span></span></div>
+  <div class="cards">
+    <div class="card"><div class="value" id="snap-acc">{{ snapshot.accuracy|pct if snapshot }}</div><div class="label">Accuracy</div></div>
+    <div class="card"><div class="value" id="snap-p">{{ snapshot.precision|pct if snapshot }}</div><div class="label">Macro precision</div></div>
+    <div class="card"><div class="value" id="snap-r">{{ snapshot.recall|pct if snapshot }}</div><div class="label">Macro recall</div></div>
+    <div class="card"><div class="value" id="snap-f">{{ snapshot.f1|pct if snapshot }}</div><div class="label">Macro F1-score</div></div>
+  </div>
+</section>
+
+<div class="disclaimer">Research prototype only &mdash; not a medical device and not a substitute for professional clinical diagnosis. Results are intended to support, not replace, the judgement of a qualified clinician.</div>
+
+<div class="footer-classes">{% for c in class_names %}{{ class_labels[c] }}{% if not loop.last %} &middot; {% endif %}{% endfor %}</div>
+
+<script>
+(() => {
+  const CSRF = "{{ csrf_token() }}";
+  const MODEL_READY = {{ 'true' if model_ready else 'false' }};
+  const frame = document.getElementById('scan-frame');
+  const input = document.getElementById('file-input');
+  const empty = document.getElementById('dropzone-empty');
+  const holder = document.getElementById('image-holder');
+  const preview = document.getElementById('preview');
+  const sweep = document.getElementById('sweep');
+  const stage = document.getElementById('stage');
+  const analyzeBtn = document.getElementById('analyze-btn');
+  const resetBtn = document.getElementById('reset-btn');
+  const errorBox = document.getElementById('error');
+  const result = document.getElementById('result');
+  let file = null, timer = null;
+
+  const STAGES = [
+    'CNN feature extraction  (Eq. 3.1)',
+    'Patch embedding + positional encoding  (Eq. 3.2-3.3)',
+    'Multi-head self-attention  (Eq. 3.4-3.5)',
+    'Hybrid fusion  F_cnn + F_vit  (Eq. 3.6)',
+    'Softmax classification',
+  ];
+
+  function pct(v) { return (v * 100).toFixed(1) + '%'; }
+  function setFile(f) {
+    errorBox.textContent = '';
+    if (!f) return;
+    if (!/\.(jpe?g|png)$/i.test(f.name)) { errorBox.textContent = 'Only JPG and PNG images are accepted.'; return; }
+    file = f;
+    preview.src = URL.createObjectURL(f);
+    empty.style.display = 'none';
+    holder.style.display = 'block';
+    analyzeBtn.disabled = !MODEL_READY;
+    resetBtn.style.display = 'inline-block';
+    result.classList.remove('show');
+    stage.textContent = MODEL_READY ? '' : 'No trained model deployed - analysis unavailable.';
+  }
+  function reset() {
+    file = null; input.value = '';
+    holder.style.display = 'none'; empty.style.display = 'block';
+    analyzeBtn.disabled = true; resetBtn.style.display = 'none';
+    result.classList.remove('show'); stage.textContent = ''; errorBox.textContent = '';
+  }
+
+  frame.addEventListener('click', () => input.click());
+  frame.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+  input.addEventListener('change', () => setFile(input.files[0]));
+  ['dragenter', 'dragover'].forEach(ev => frame.addEventListener(ev, e => { e.preventDefault(); frame.classList.add('drag-over'); }));
+  ['dragleave', 'drop'].forEach(ev => frame.addEventListener(ev, e => { e.preventDefault(); frame.classList.remove('drag-over'); }));
+  frame.addEventListener('drop', e => setFile(e.dataTransfer.files[0]));
+  resetBtn.addEventListener('click', reset);
+
+  document.getElementById('scan-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    if (!file) return;
+    errorBox.textContent = '';
+    analyzeBtn.disabled = true; resetBtn.disabled = true;
+    sweep.classList.add('active');
+    let i = 0; stage.textContent = '> ' + STAGES[0];
+    timer = setInterval(() => { i = Math.min(i + 1, STAGES.length - 1); stage.textContent = '> ' + STAGES[i]; }, 450);
+
+    const fd = new FormData();
+    fd.append('scan', file);
+    fd.append('patient_id', document.getElementById('patient_id').value);
+    fd.append('patient_name', document.getElementById('patient_name').value);
+    try {
+      const res = await fetch('{{ url_for("api_predict") }}', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': CSRF } });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Analysis failed.');
+      await new Promise(r => setTimeout(r, Math.max(0, 450 * STAGES.length - 400)));
+      render(data);
+      stage.textContent = '> Analysis complete';
+    } catch (err) {
+      errorBox.textContent = err.message;
+      stage.textContent = '';
+    } finally {
+      clearInterval(timer);
+      sweep.classList.remove('active');
+      analyzeBtn.disabled = false; resetBtn.disabled = false;
+    }
+  });
+
+  function render(data) {
+    const s = data.scan;
+    document.getElementById('top-label').textContent = s.predicted_label;
+    const list = document.getElementById('prob-list');
+    list.innerHTML = '';
+    s.ranked.forEach((c, idx) => {
+      const row = document.createElement('div');
+      row.className = 'prob-row' + (idx === 0 ? ' top' : '');
+      row.innerHTML = `<div class="prob-label"><span></span><span class="val">${pct(c.probability)}</span></div>
+        <div class="bar"><span style="width:0"></span></div>` + (idx === 0 ? '<div class="prob-desc"></div>' : '');
+      row.querySelector('.prob-label span').textContent = c.label;
+      if (idx === 0) row.querySelector('.prob-desc').textContent = s.description;
+      list.appendChild(row);
+      requestAnimationFrame(() => requestAnimationFrame(() => { row.querySelector('.bar span').style.width = (c.probability * 100) + '%'; }));
+    });
+    document.getElementById('report-link').href = s.report_url;
+    document.getElementById('saved-note').textContent =
+      'Saved to record #' + s.id + (s.patient_id ? ' for patient ' + s.patient_id : '') + ' · ' + s.created_at;
+    result.classList.add('show');
+    if (data.snapshot) {
+      const sn = data.snapshot;
+      document.getElementById('snapshot').style.display = '';
+      document.getElementById('snap-n').textContent = sn.num_test_samples;
+      document.getElementById('snap-acc').textContent = pct(sn.accuracy);
+      document.getElementById('snap-p').textContent = pct(sn.precision);
+      document.getElementById('snap-r').textContent = pct(sn.recall);
+      document.getElementById('snap-f').textContent = pct(sn.f1);
+    }
+    result.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+})();
+</script>
+{% endblock %}

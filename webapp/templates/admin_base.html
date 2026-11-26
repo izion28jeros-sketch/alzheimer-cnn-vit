@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Admin - CNN-ViT Alzheimer's Detector{% endblock %}
+{% block body %}
+<div class="admin">
+  <aside class="sidebar">
+    <div class="brand">CNN-ViT Admin<small>ALZHEIMER'S DETECTOR</small></div>
+    <nav>
+      <a href="{{ url_for('admin_dashboard') }}" class="{{ 'on' if active == 'dashboard' }}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>Dashboard</a>
+      <a href="{{ url_for('admin_users') }}" class="{{ 'on' if active == 'users' }}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M1 21v-1a7 7 0 0 1 14 0v1"/><path d="M17 11a4 4 0 0 0 0-8M23 21v-1a7 7 0 0 0-5-6.7"/></svg>User accounts</a>
+      <a href="{{ url_for('admin_logs') }}" class="{{ 'on' if active == 'logs' }}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>Scan log</a>
+      <a href="{{ url_for('analyze') }}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/><circle cx="12" cy="12" r="3"/></svg>Classifier</a>
+    </nav>
+    <div class="bottom">
+      {{ user.name }}
+      <form method="post" action="{{ url_for('logout') }}" style="margin-top:6px">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <button class="linklike" type="submit">Sign out</button>
+      </form>
+    </div>
+  </aside>
+  <main class="admin-main">
+    {% for m in get_flashed_messages() %}<div class="flash">{{ m }}</div>{% endfor %}
+    {% block admin %}{% endblock %}
+  </main>
+</div>
+{% endblock %}

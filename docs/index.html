@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CNN-ViT Alzheimer's MRI Classifier — Prototype</title>
+<meta name="description" content="Prototype of a hybrid Convolutional Neural Network and Vision Transformer system that classifies brain MRI scans into four stages of Alzheimer's disease, running entirely in the browser.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">CNN-ViT Detector<small>ALZHEIMER'S MRI · PROTOTYPE</small></div>
+    <nav class="nav">
+      <a href="#try">Try it</a>
+      <a href="#how">How it works</a>
+      <a href="#results">Results</a>
+      <a href="#system">Full system</a>
+      <a id="repo-link" href="#" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<section class="hero wrap">
+  <div class="eyebrow">Alzheimer's Disease Detection</div>
+  <h1>CNN-ViT Alzheimer's MRI Classifier</h1>
+  <p class="subtitle">A hybrid deep learning model that combines a Convolutional Neural Network (local features) with a Vision Transformer (global attention across the brain) to classify a brain MRI slice into one of four stages of Alzheimer's disease.</p>
+  <div class="hero-stats" id="hero-stats">
+    <div><span class="num" data-metric="accuracy">98.70%</span><span class="lbl">test accuracy</span></div>
+    <div><span class="num" data-metric="f1_macro">99.04%</span><span class="lbl">macro F1-score</span></div>
+    <div><span class="num" data-metric="num_test_samples" data-raw="1">1,921</span><span class="lbl">held-out test images</span></div>
+  </div>
+</section>
+
+<section class="wrap narrow" id="try">
+  <h2>Try the prototype</h2>
+  <p class="muted">The trained model runs <strong>entirely in your browser</strong>: your image is never uploaded anywhere. The model is about 100 MB and is downloaded once, then cached by your browser.</p>
+
+  <div class="model-bar">
+    <div class="model-status" id="model-status"><span class="dot"></span><span id="model-status-text">Model not loaded</span></div>
+    <button class="primary" id="load-btn" type="button">Load model (≈100 MB)</button>
+  </div>
+  <div class="progress" id="progress" hidden><span id="progress-fill"></span></div>
+  <div class="progress-text" id="progress-text"></div>
+
+  <div class="scan-frame" id="scan-frame" tabindex="0" role="button" aria-label="Choose a brain MRI image">
+    <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
+    <div class="dropzone-empty" id="dropzone-empty">
+      <div class="icon">[ MRI INPUT ]</div>
+      <p>Drop a brain MRI slice here, or click to choose one</p>
+      <p class="hint">JPG or PNG · axial slice like those in the Kaggle Alzheimer MRI dataset · resized to 224×224</p>
+    </div>
+    <div class="scan-image-holder" id="image-holder">
+      <img id="preview" alt="Selected MRI scan">
+      <div class="sweep-line" id="sweep"></div>
+    </div>
+    <input type="file" id="file-input" accept=".jpg,.jpeg,.png,image/jpeg,image/png" hidden>
+  </div>
+  <div class="stage-readout" id="stage"></div>
+  <div class="actions">
+    <button class="primary" type="button" id="analyze-btn" disabled>Analyze scan</button>
+    <button type="button" id="reset-btn" hidden>Choose another</button>
+  </div>
+  <div class="error-msg" id="error" role="alert"></div>
+
+  <div class="result" id="result" aria-live="polite">
+    <div class="section-head"><span>Classification result</span><span class="top" id="top-label"></span></div>
+    <div id="prob-list"></div>
+    <p class="muted small" id="timing"></p>
+  </div>
+
+  <div class="disclaimer">Research prototype for an M.Sc. dissertation — not a medical device and not a substitute for diagnosis by a qualified clinician. The model was trained on 2-D slices from one public dataset and has not been validated on scans from other hospitals or scanners.</div>
+</section>
+
+<section class="wrap" id="how">
+  <h2>How it works</h2>
+  <div class="diagram" role="img" aria-label="Pipeline: MRI slice, ResNet50V2 CNN backbone producing a 7 by 7 by 2048 feature map, split into 49 patch tokens with positional embedding, processed by four Transformer encoder layers, pooled and fused by addition with the pooled CNN features, then a Softmax layer outputs four stages.">
+    <svg viewBox="0 0 960 230" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="arrowhead"/></marker></defs>
+      <g class="box"><rect x="10" y="80" width="110" height="70" rx="6"/><text x="65" y="110">MRI slice</text><text x="65" y="130" class="sub">224×224×3</text></g>
+      <g class="box accent"><rect x="160" y="80" width="140" height="70" rx="6"/><text x="230" y="110">CNN backbone</text><text x="230" y="130" class="sub">ResNet50V2 · 7×7×2048</text></g>
+      <g class="box"><rect x="340" y="20" width="150" height="70" rx="6"/><text x="415" y="50">Patch embedding</text><text x="415" y="70" class="sub">49 tokens + positions</text></g>
+      <g class="box accent"><rect x="530" y="20" width="160" height="70" rx="6"/><text x="610" y="50">Transformer × 4</text><text x="610" y="70" class="sub">self-attention · MLP</text></g>
+      <g class="box"><rect x="340" y="140" width="150" height="70" rx="6"/><text x="415" y="170">Global pooling</text><text x="415" y="190" class="sub">local features F_cnn</text></g>
+      <g class="box"><rect x="730" y="80" width="90" height="70" rx="6"/><text x="775" y="110">Fusion</text><text x="775" y="130" class="sub">F_cnn + F_vit</text></g>
+      <g class="box accent"><rect x="850" y="80" width="100" height="70" rx="6"/><text x="900" y="110">Softmax</text><text x="900" y="130" class="sub">4 stages</text></g>
+      <path class="line" d="M120 115 H158" marker-end="url(#arr)"/>
+      <path class="line" d="M300 105 C320 105 320 55 338 55" marker-end="url(#arr)"/>
+      <path class="line" d="M300 125 C320 125 320 175 338 175" marker-end="url(#arr)"/>
+      <path class="line" d="M490 55 H528" marker-end="url(#arr)"/>
+      <path class="line" d="M690 55 C712 55 712 105 728 105" marker-end="url(#arr)"/>
+      <path class="line" d="M490 175 C700 175 712 125 728 125" marker-end="url(#arr)"/>
+      <path class="line" d="M820 115 H848" marker-end="url(#arr)"/>
+    </svg>
+  </div>
+  <div class="cols">
+    <div><h3>Local features</h3><p>A ResNet50V2 network, pretrained on ImageNet and fine-tuned on MRI slices, extracts edges, textures and tissue boundaries into a 7×7 feature map.</p></div>
+    <div><h3>Global attention</h3><p>Each of the 49 feature-map positions becomes a token. Four Transformer layers let every region attend to every other, capturing changes spread across the brain.</p></div>
+    <div><h3>Fusion</h3><p>The pooled CNN features and the pooled Transformer tokens are added together and classified into Non-, Very Mild, Mild or Moderate Demented.</p></div>
+  </div>
+</section>
+
+<section class="wrap" id="results">
+  <h2>Results on the held-out test set</h2>
+  <p class="muted">Kaggle Alzheimer MRI dataset (4 classes), stratified 70:30 split: 4,479 training and 1,921 test images. Precision, recall, F1-score and specificity are macro-averaged over the four classes.</p>
+  <div class="cards" id="metric-cards">
+    <div class="card"><div class="value" data-metric="accuracy">98.70%</div><div class="label">Accuracy</div></div>
+    <div class="card"><div class="value" data-metric="precision_macro">99.16%</div><div class="label">Precision</div></div>
+    <div class="card"><div class="value" data-metric="recall_macro">98.93%</div><div class="label">Recall</div></div>
+    <div class="card"><div class="value" data-metric="specificity_macro">99.43%</div><div class="label">Specificity</div></div>
+  </div>
+
+  <h3>The two proposed models</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Metric</th><th class="num">CNN-ViT trained from scratch</th><th class="num">CNN-ViT with pretrained ResNet50V2</th></tr></thead>
+      <tbody>
+        <tr><td>Accuracy</td><td class="num">69.55%</td><td class="num">98.70%</td></tr>
+        <tr><td>Precision (macro)</td><td class="num">75.38%</td><td class="num">99.16%</td></tr>
+        <tr><td>Recall (macro)</td><td class="num">65.82%</td><td class="num">98.93%</td></tr>
+        <tr><td>F1-score (macro)</td><td class="num">69.57%</td><td class="num">99.04%</td></tr>
+        <tr><td>Specificity (macro)</td><td class="num">87.52%</td><td class="num">99.43%</td></tr>
+        <tr><td>AUC (macro)</td><td class="num">0.8907</td><td class="num">0.9998</td></tr>
+        <tr><td>Misclassified test images</td><td class="num">585</td><td class="num">25</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="muted small">Transfer learning made the difference: with only about 4,500 training images, the Transformer could not learn well on top of a CNN trained from random weights.</p>
+
+  <div class="figures">
+    <figure><img src="results/confusion_matrix_cnn_vit.png" alt="Confusion matrix of the pretrained CNN-ViT on the test set" loading="lazy"><figcaption>Confusion matrix — only 25 of 1,921 test images misclassified, all between neighbouring stages</figcaption></figure>
+    <figure><img src="results/training_curves_cnn_vit.png" alt="Training and validation accuracy and loss curves" loading="lazy"><figcaption>Training and validation curves (25 epochs)</figcaption></figure>
+    <figure><img src="results/per_class_metrics_cnn_vit.png" alt="Per-class precision, recall and F1-score" loading="lazy"><figcaption>Per-class precision, recall and F1-score</figcaption></figure>
+    <figure><img src="results/comparison.png" alt="Bar chart comparing the two proposed models" loading="lazy"><figcaption>Proposed model trained from scratch vs. with a pretrained backbone</figcaption></figure>
+  </div>
+
+  <h3>Existing system</h3>
+  <p>The existing system is the enhanced Inception V3 network with "Multi-Attention Combination" of Cui et al. (2019, IEEE BIBM). Its authors report an overall accuracy of <strong>85.7%</strong> on a 3-class ADNI task (Alzheimer's disease 100%, MCI 89.5%, normal 77.0%). Those figures come from a different dataset and task, so they are not directly comparable with the 4-class results above. A faithful re-implementation is included in the repository (<code>model/existing_system.py</code>) so it can be trained on the same split for a like-for-like comparison.</p>
+  <p class="muted small">Limitations: the dataset consists of 2-D slices without patient identifiers, so slices from one patient may appear in both training and test sets; the Moderate Demented class has only 20 test images; and during training of the reported model the test images were also used for validation monitoring.</p>
+</section>
+
+<section class="wrap" id="system">
+  <h2>The full system</h2>
+  <p>This page is a lightweight prototype. The complete system in the repository is a Flask web application for clinical use:</p>
+  <div class="cols">
+    <div><h3>Clinicians</h3><p>Secure sign-in, MRI upload with patient ID, classification with confidence for every stage, searchable patient history, and printable reports.</p></div>
+    <div><h3>Administrators</h3><p>Dashboard with the deployed model's real test metrics, confusion matrix and training curves; user account management; scan log; CSV export.</p></div>
+    <div><h3>Researchers</h3><p>Training, evaluation and comparison scripts for all three models, plus a Kaggle notebook that reproduces every result on a free GPU.</p></div>
+  </div>
+  <p><a class="btn primary" id="repo-btn" href="#" target="_blank" rel="noopener">View the code on GitHub</a></p>
+</section>
+</main>
+
+<footer class="footer wrap">
+  <p>CNN-ViT Alzheimer's Disease Detection System · M.Sc. Computer Science dissertation prototype. Dataset: Kaggle Alzheimer MRI (4 classes). Not for clinical use.</p>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

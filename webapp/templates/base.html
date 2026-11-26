@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{% block title %}CNN-ViT Alzheimer's MRI Classifier{% endblock %}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+{% block head %}{% endblock %}
+</head>
+<body>
+{% block body %}
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">CNN-ViT Detector<small>ALZHEIMER'S MRI</small></div>
+    <nav class="nav">
+      <a href="{{ url_for('analyze') }}" class="{{ 'on' if request.endpoint == 'analyze' }}">Analyze scan</a>
+      <a href="{{ url_for('history') }}" class="{{ 'on' if request.endpoint == 'history' }}">Patient history</a>
+      {% if user and user.role == 'admin' %}<a href="{{ url_for('admin_dashboard') }}">Admin</a>{% endif %}
+    </nav>
+    <div class="who">
+      <span>{{ user.name }}</span><span class="role">{{ user.role }}</span>
+      <form method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <button class="linklike" type="submit">Sign out</button>
+      </form>
+    </div>
+  </div>
+</header>
+<main class="wrap {% block wrapclass %}{% endblock %}">
+  {% for m in get_flashed_messages() %}<div class="flash">{{ m }}</div>{% endfor %}
+  {% block content %}{% endblock %}
+</main>
+{% endblock %}
+</body>
+</html>

@@ -38,6 +38,7 @@ def main():
 
     print("Keras", keras.__version__, "backend", keras.backend.backend())
     model = load_trained_model(args.keras)
+    model(np.zeros((1, IMG_SIZE, IMG_SIZE, 3), dtype="float32"))  # Keras needs one call before export
     os.makedirs(args.out, exist_ok=True)
     onnx_path = os.path.join(args.out, "cnn_vit.onnx")
     model.export(onnx_path, format="onnx")

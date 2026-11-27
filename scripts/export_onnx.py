@@ -19,6 +19,49 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+def replace_erfc(onnx_path):
+    """Rewrite Erfc(x) as 1 - Erf(x).
+
+    The TensorFlow converter writes the GELU activation using an 'Erfc' node,
+    which onnxruntime (and onnxruntime-web) cannot run. Erfc(x) = 1 - Erf(x)
+    exactly, and 'Erf' is a standard ONNX operator.
+    """
+    import onnx
+    from onnx import TensorProto, helper
+
+    model = onnx.load(onnx_path)
+    count = 0
+
+    def fix(graph):
+        nonlocal count
+        nodes = []
+        for node in graph.node:
+            for attr in node.attribute:  # also fix sub-graphs (If / Loop bodies)
+                if attr.type == onnx.AttributeProto.GRAPH:
+                    fix(attr.g)
+                elif attr.type == onnx.AttributeProto.GRAPHS:
+                    for g in attr.graphs:
+                        fix(g)
+            if node.op_type == "Erfc" and node.domain in ("", "ai.onnx"):
+                base = f"{node.name or 'erfc'}_{count}"
+                erf_out, one = base + "_erf", base + "_one"
+                nodes.append(helper.make_node("Erf", [node.input[0]], [erf_out], name=base + "_Erf"))
+                nodes.append(helper.make_node(
+                    "Constant", [], [one], name=base + "_One",
+                    value=helper.make_tensor(base + "_one_value", TensorProto.FLOAT, [], [1.0])))
+                nodes.append(helper.make_node("Sub", [one, erf_out], list(node.output), name=base + "_Sub"))
+                count += 1
+            else:
+                nodes.append(node)
+        del graph.node[:]
+        graph.node.extend(nodes)
+
+    fix(model.graph)
+    if count:
+        onnx.save(model, onnx_path)
+    print(f"Replaced {count} Erfc node(s) with 1 - Erf")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--keras", required=True)
@@ -43,6 +86,7 @@ def main():
     onnx_path = os.path.join(args.out, "cnn_vit.onnx")
     model.export(onnx_path, format="onnx")
     print("Exported", onnx_path, round(os.path.getsize(onnx_path) / 1e6, 1), "MB")
+    replace_erfc(onnx_path)
 
     # ---- parity check: ONNX vs Keras on the same inputs ----
     rng = np.random.default_rng(0)
